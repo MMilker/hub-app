@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Hub">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#16171a">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Hub</title>
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("hub.theme") === "light" ? "light" : "dark"; } catch (e) { document.documentElement.dataset.theme = "dark"; }</script>
+<style>
+  * { box-sizing:border-box; }
+  /* dark is the first look; "Light mode" at the bottom of the page switches (DECISIONS.md, "Page look") */
+  :root, :root[data-theme=dark] { --bg:#16171a; --bg2:#23262b; --row1:#31363d; --row2:#23262b; --tx:#e8e8ec; --tx2:#a4a4ae; --tx3:#8e8e99; --line:rgba(255,255,255,.08);
+    --acc:#8db4ff; --on-acc:#10131a; --warm:#f0a868; --err:#ff9a9a; --scrim:rgba(0,0,0,.55); color-scheme:dark; }
+  :root[data-theme=light] { --bg:#f6f5f2; --bg2:#ffffff; --row1:#e8e6df; --row2:#ffffff; --tx:#1f1f22; --tx2:#585861; --tx3:#6a6a73; --line:rgba(0,0,0,.09);
+    --acc:#2b66d9; --on-acc:#ffffff; --warm:#b85a08; --err:#c0262d; --scrim:rgba(0,0,0,.4); color-scheme:light; }
+  body { margin:0; background:var(--bg); color:var(--tx); font-size:17px; line-height:1.35; -webkit-text-size-adjust:100%;
+         font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:560px; margin:0 auto; padding-bottom:40px; }
+  button { font:inherit; color:inherit; }
+  header { padding:30px 24px 14px; display:flex; align-items:flex-start; gap:10px; }
+  header h1 { font-size:31px; line-height:1.15; margin:0; font-weight:650; letter-spacing:-.02em; }
+  .asof { color:var(--tx3); font-size:15px; margin-top:6px; line-height:1.4; }
+  .asof.stale { color:var(--warm); }
+  .refresh { margin-left:auto; border:0; background:none; color:var(--tx3); font-size:24px; padding:4px 2px 4px 14px; cursor:pointer; flex:none; }
+  .refresh.spin { opacity:.4; }
+  .backup { margin:18px 24px 0; font-size:15px; color:var(--tx3); line-height:1.4; }
+  .backup.warn { color:var(--warm); }
+  .msg { margin:0 20px 12px; padding:14px 16px; border-radius:14px; background:var(--bg2); color:var(--warm); font-size:16px; line-height:1.4; }
+  .msg button { margin-top:10px; }
+  /* every heading: a plain big row, its count in gray (amber for "Needs you"), a small arrow */
+  .sec-head { width:100%; border:0; background:none; text-align:left; cursor:pointer; display:flex; align-items:center;
+              padding:21px 24px; font-size:22px; }
+  .count { margin-left:auto; color:var(--tx3); font-variant-numeric:tabular-nums; }
+  .count.hot { color:var(--warm); font-weight:650; }
+  .chev { margin-left:12px; color:var(--tx3); font-size:24px; line-height:1; transition:transform .15s; }
+  .sec-body { display:none; padding:0 16px 16px; }
+  .open > .sec-body { display:block; }
+  .open > .sec-head .chev, .chev.o { transform:rotate(90deg); }
+  /* rows: one line of words, one small gray line; details open in a sheet */
+  .it { display:block; width:100%; padding:15px 16px; margin:0 0 10px; border:0; border-radius:16px; background:var(--row1); color:var(--tx); text-align:left; font-size:18px; }
+  button.it { cursor:pointer; }
+  .it.alt { background:var(--row2); }   /* every second tile is a different shade, so each one stands out */
+  .it .t { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; line-height:1.4; font-weight:500; }
+  .it .s { display:block; margin-top:6px; font-size:15px; color:var(--tx2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .it .s:empty { display:none; }
+  .it em { font-style:normal; color:var(--tx3); }
+  .gRow { display:flex; align-items:center; width:100%; border:0; background:none; text-align:left; cursor:pointer; padding:14px 8px; font-size:19px; }
+  .gItems { margin:2px 0 8px; }
+  .more { display:block; border:0; background:none; cursor:pointer; padding:12px 8px; font-size:16px; color:var(--acc); }
+  .newbtn { display:block; width:100%; border:0; background:none; text-align:left; cursor:pointer; color:var(--acc); padding:12px 8px 10px; font-size:18px; font-weight:600; }
+  .empty { padding:12px 8px; font-size:16px; color:var(--tx3); line-height:1.4; }
+  .app { font-weight:600; }
+  a { color:var(--acc); text-decoration:none; }
+  .link { display:inline-block; margin-top:20px; font-size:17px; }
+  .sub { color:var(--tx2); font-size:15px; }
+  /* Quick links: an app's sheet (DECISIONS.md "Quick links") */
+  .info .btn { display:block; width:100%; margin-top:16px; }
+  .info .btn + .btn { margin-top:10px; }
+  .addr { font-size:14px; color:var(--tx3); margin-top:10px; overflow-wrap:anywhere; -webkit-user-select:text; user-select:text; }
+  .val.warm { color:var(--warm); }
+  /* Your week: its tiles and its sheets (DECISIONS.md "Your week") */
+  .it .t.flex { display:flex; align-items:baseline; gap:8px; }
+  .it .t .n { margin-left:auto; color:var(--warm); font-weight:650; font-variant-numeric:tabular-nums; }
+  .it .s.soft { color:var(--tx3); }
+  .wk .big { font-size:24px; font-weight:600; margin:6px 0 10px; line-height:1.25; }
+  .wk .p { font-size:17px; line-height:1.5; margin:0 0 10px; }
+  .wk .lab2 { display:flex; align-items:baseline; gap:8px; font-size:15px; color:var(--tx2); font-weight:650; margin:22px 0 8px; }
+  .wk .lab2 .c { color:var(--tx3); font-weight:500; }
+  .wk .lab2.warm { color:var(--warm); }
+  .wk .bul { position:relative; padding-left:16px; margin:0 0 10px; font-size:16.5px; line-height:1.5; }
+  .wk .bul:before { content:""; position:absolute; left:2px; top:.68em; width:5px; height:5px; border-radius:50%; background:var(--tx3); }
+  .wk .bul.in { margin-left:16px; font-size:15.5px; color:var(--tx2); }
+  .wk .bul.in:before { width:4px; height:4px; }
+  .wk b { font-weight:650; }
+  .wk .soft { color:var(--tx2); font-size:15.5px; line-height:1.5; margin:0 0 10px; }
+  .wk .wl { margin:0 0 4px; padding:0; list-style:none; counter-reset:w; }
+  .wk .wl li { counter-increment:w; position:relative; padding:10px 0 10px 34px; border-top:1px solid var(--line); font-size:16.5px; line-height:1.5; }
+  .wk .wl li:first-child { border-top:0; }
+  .wk .wl li:before { content:counter(w); position:absolute; left:0; top:10px; width:24px; height:24px; border-radius:50%; background:var(--bg);
+                      color:var(--warm); font-weight:650; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .wk .nowrite { font-size:16px; color:var(--tx3); line-height:1.5; }
+  footer { padding:30px 24px 60px; font-size:15px; color:var(--tx3); display:flex; flex-wrap:wrap; gap:6px 18px; }
+  footer button { border:0; background:none; color:var(--tx3); font:inherit; cursor:pointer; text-decoration:underline; text-underline-offset:3px; padding:0; }
+  /* setup screen */
+  .card { background:var(--bg2); margin:0 20px 14px; border-radius:18px; padding:20px; font-size:17px; line-height:1.5; }
+  .card ol { padding-left:22px; margin:10px 0 0; }
+  .card li { margin-bottom:12px; }
+  .btn { display:inline-block; border:0; border-radius:14px; padding:13px 18px; font:inherit; font-weight:600;
+         background:var(--acc); color:var(--on-acc); cursor:pointer; text-align:center; }
+  .btn.grey { background:var(--bg); color:var(--tx); }
+  .btn:disabled { opacity:.5; }
+  input[type=password] { width:100%; font:inherit; font-size:17px; padding:13px 14px; border:1px solid var(--line); background:var(--bg); color:var(--tx);
+                         border-radius:14px; margin:8px 0 12px; }
+  .err { color:var(--err); font-size:15px; margin-top:8px; }
+  /* the sheet: one note, a new note, or the details of a row */
+  .overlay { position:fixed; inset:0; background:var(--scrim); z-index:20; display:none; }
+  .overlay.show { display:block; }
+  .sheet { position:absolute; left:0; right:0; bottom:0; max-width:560px; margin:0 auto; max-height:92%; overflow-y:auto;
+           background:var(--bg2); border-radius:26px 26px 0 0; padding:0 0 calc(24px + env(safe-area-inset-bottom)); }
+  .sh-head { position:sticky; top:0; background:var(--bg2); display:flex; align-items:center; gap:10px; padding:18px 22px 10px; z-index:2; }
+  .sh-head b { flex:1; text-align:center; font-size:18px; }
+  .sh-head .l, .sh-head .r { border:0; background:none; color:var(--acc); font-size:18px; cursor:pointer; padding:6px 0; }
+  .sh-head .r { font-weight:700; margin-left:auto; }
+  .sh-head .r:disabled { color:var(--tx3); }
+  .box { margin:0 22px 20px; }
+  .lbl { font-size:15px; color:var(--tx2); margin:0 0 8px; font-weight:600; }
+  .info { padding:6px 24px 26px; }
+  .info .k { font-size:15px; color:var(--tx2); }
+  .info .big { font-size:22px; line-height:1.35; margin:10px 0 4px; overflow-wrap:anywhere; }
+  .info .lab { font-size:15px; color:var(--tx2); margin:18px 0 4px; }
+  .info .val { font-size:17px; line-height:1.45; overflow-wrap:anywhere; }
+  .track { display:flex; justify-content:space-between; position:relative; margin:4px 0 2px; }
+  .track:before { content:""; position:absolute; left:16px; right:16px; top:10px; height:2px; background:var(--line); }
+  .step { position:relative; flex:1; border:0; background:none; padding:0 2px; display:flex; flex-direction:column; align-items:center;
+          gap:6px; font-size:12px; line-height:1.15; color:var(--tx3); text-align:center; }
+  .step.can { cursor:pointer; }
+  .step i { width:20px; height:20px; border-radius:50%; background:var(--bg2); border:2px solid var(--tx3); display:block; }
+  .step.past i, .step.cur i { background:var(--acc); border-color:var(--acc); }
+  .step.cur { color:var(--tx); font-weight:700; }
+  .step.cur i { box-shadow:0 0 0 4px var(--line); }
+  .hint { font-size:14.5px; color:var(--tx2); margin-top:10px; line-height:1.4; }
+  /* Build it / Publish: the one tap per step; a status line while the Mac works (docs/PHASE-4-PART-2.md) */
+  .act .btn { display:block; width:100%; }
+  .act .st { font-size:17px; font-weight:650; }
+  .act .st + .hint { margin-top:4px; }
+  .thread { display:flex; flex-direction:column; gap:8px; }
+  .bub { max-width:88%; padding:11px 14px; border-radius:18px; font-size:16.5px; line-height:1.4; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .bub.you { align-self:flex-end; background:var(--acc); color:var(--on-acc); border-bottom-right-radius:6px; }
+  .bub.claude { align-self:flex-start; background:var(--bg); border-bottom-left-radius:6px; }
+  .who { font-size:13px; color:var(--tx3); margin:0 4px -4px; }
+  .who.you { align-self:flex-end; }
+  .sheet textarea { width:100%; background:var(--bg); color:var(--tx); border:1px solid var(--line); border-radius:14px; font:inherit; font-size:17px; padding:12px;
+                    min-height:110px; resize:vertical; }
+  .rowbtns { display:flex; gap:8px; margin-top:10px; }
+  .chips, .choices { display:flex; flex-wrap:wrap; gap:8px; }
+  .chip { border:1px solid var(--line); background:var(--bg); border-radius:18px; padding:9px 15px; font-size:16px; cursor:pointer; }
+  .chip.on { background:var(--acc); border-color:var(--acc); color:var(--on-acc); }
+  .choice { border-radius:12px; padding:9px 13px; font-size:15px; font-weight:600; background:var(--bg); color:var(--tx2); }
+  /* Claude's options as buttons: one tap sends that answer (DECISIONS.md "Tappable answer choices") */
+  .pick { display:flex; align-items:flex-start; gap:12px; width:100%; margin:0 0 10px; padding:13px 14px; border-radius:16px; background:var(--bg);
+          border:1px solid var(--line); font-size:16.5px; line-height:1.4; text-align:left; cursor:pointer; overflow-wrap:anywhere; }
+  .pick .no { flex:none; width:26px; height:26px; border-radius:50%; background:var(--acc); color:var(--on-acc); font-weight:700; font-size:14px;
+              display:flex; align-items:center; justify-content:center; }
+  .pick:disabled { opacity:.5; }
+  /* notes by whose turn (DECISIONS.md "Notes organized by whose turn"): amber when it is your turn */
+  .it .s .yt { color:var(--warm); font-weight:600; }
+  .now { border-radius:16px; padding:13px 15px; background:var(--bg); }
+  .now .nw { font-size:13.5px; font-weight:700; letter-spacing:.02em; text-transform:uppercase; color:var(--tx3); }
+  .now.mine .nw { color:var(--warm); }
+  .now .say { font-size:17px; line-height:1.4; margin-top:4px; }
+  .quiet { display:block; margin:14px auto 0; border:0; background:none; color:var(--acc); font-size:16px; font-weight:600; cursor:pointer; }
+  .quiet:disabled { opacity:.5; }
+  .fixlink { display:block; margin:0 22px; border:0; background:none; padding:0; color:var(--tx3); font-size:14px; cursor:pointer;
+             text-decoration:underline; text-underline-offset:3px; }
+  .toast { position:fixed; left:16px; right:16px; bottom:calc(22px + env(safe-area-inset-bottom)); max-width:528px; margin:0 auto;
+           background:var(--bg2); color:var(--tx); box-shadow:0 6px 24px rgba(0,0,0,.45); border-radius:16px; padding:14px 16px; font-size:16px; line-height:1.35;
+           z-index:30; display:none; }
+  .toast.show { display:block; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="overlay" id="overlay"></div>
+<div class="toast" id="toast" role="status"></div>
+<script>
+"use strict";
+// The hub page holds no data. With the phone's own key it reads the private repo hub-data:
+// - summary.json (branch "summary"), sent by the Mac job about once a minute: chats, apps, app
+//   ideas, and Lift's notes (shown here, never changed here);
+// - notes.json (branch "main"): the user's own hub notes, which this page writes;
+// - Claude's plans for those notes arrive in summary.json too ("replies", from the Mac's planner).
+const VERSION = "v4.14";   // v4.14 = v4.13 without the Sonnet / Opus switch: the Mac picks the model per note (DECISIONS.md "The model for Claude's plans is picked automatically, per note")
+const REPO = "MMilker/hub-data";
+const SUMMARY = { branch: "summary", file: "summary.json" };
+const NOTES = { branch: "main", file: "notes.json" };
+// Lift lives on the same address (mmilker.github.io), so every saved item starts with "hub.".
+const KEY = "hub.phoneKey", LAST = "hub.lastSummary", LAST_NOTES = "hub.lastNotes", DRAFT = "hub.draft", THEME = "hub.theme";
+const KEY_URL = "https://github.com/settings/personal-access-tokens/new?name=Hub%20phone" +
+  "&description=Lets%20the%20hub%20page%20open%20hub-data%20only&expires_in=none&contents=write";
+// Mac test: ?local sends the same requests to a stand-in for GitHub at this page's own address.
+const LOCAL = new URLSearchParams(location.search).has("local");
+const API = LOCAL ? location.origin + "/api" : "https://api.github.com";
+const DAY = 86400000;
+// The stages a note moves through (docs/PLAN.md, "What you will see", 3).
+const STAGES = [
+  { k: "new", name: "New" },
+  { k: "plan", name: "Claude's plan" },
+  { k: "needs", name: "Needs you" },
+  { k: "building", name: "Being built" },
+  { k: "ready", name: "Ready to publish" },
+  { k: "live", name: "Live" }];
+const STAGE = Object.fromEntries(STAGES.map((s, i) => [s.k, { ...s, i }]));
+// What a note's track shows: 4 steps (DECISIONS.md "Notes organized by whose turn"). The stages above stay
+// what notes.json and the Mac store; they show only when "Wrong step? Fix it" is tapped.
+const STEPS = ["Plan", "Build", "Publish", "Done"];
+
+const app = document.getElementById("app"), overlay = document.getElementById("overlay"), toastBox = document.getElementById("toast");
+const esc = s => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+let summary = null, myNotes = [], problem = "", loading = false;
+let sheet = null;          // what the sheet shows: null, { kind: "note", id }, or { kind: "new", app }
+let busy = false;          // a change to notes.json is on its way
+let notesTurn = 0;         // counts saves, so an older read never replaces a newer save
+const openSecs = new Set(), openGroups = new Set(["notes/you"]), moreLists = new Set();   // what is open ("Your turn" opens with Notes), and which lists show all rows
+const phoneKey = () => LOCAL ? "local" : localStorage.getItem(KEY);
+
+// ---------- times ----------
+const clock = d => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+const sameDay = (a, b) => a.toDateString() === b.toDateString();
+function asOf(iso) {
+  const d = new Date(iso);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + ", " + clock(d);
+}
+function ago(iso) {
+  if (!iso) return "";
+  const d = new Date(iso), now = new Date(), mins = Math.round((now - d) / 60000);
+  if (mins < 1) return "now";
+  if (mins < 60) return mins + " min ago";
+  if (sameDay(d, now)) return clock(d);
+  if (sameDay(d, new Date(now - DAY))) return "yesterday";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+function waiting(iso) {
+  const days = Math.floor((Date.now() - new Date(iso)) / DAY);
+  if (!iso || days < 1) return "";
+  return days === 1 ? "waiting since yesterday" : `waiting ${days} days`;
+}
+
+// ---------- talking to hub-data ----------
+const fileUrl = (file, ref) => `${API}/repos/${REPO}/contents/${file}` + (ref ? `?ref=${ref}` : "");
+const headers = (key, raw) => ({ Authorization: "Bearer " + key,
+  Accept: raw ? "application/vnd.github.raw+json" : "application/vnd.github+json" });
+
+async function fetchSummary(key) {
+  const r = await fetch(fileUrl(SUMMARY.file, SUMMARY.branch), { cache: "no-store", headers: headers(key, true) });
+  if (r.status === 401 || r.status === 403) throw new Error("bad-key");
+  if (r.status === 404) throw new Error("The key works, but it can't see hub-data's summary. Check the key has hub-data picked, or the Mac hasn't sent a summary yet.");
+  if (!r.ok) throw new Error("GitHub said " + r.status + ". Try again in a minute.");
+  return r.json();
+}
+
+// notes.json: { "version": 1, "notes": [ { id, app, when, stage, moved, thread: [ { from, text, when } ] } ] }
+async function readNotes(key) {
+  const r = await fetch(fileUrl(NOTES.file, NOTES.branch), { cache: "no-store", headers: headers(key) });
+  if (r.status === 404) return { notes: [], sha: null };  // no note written yet
+  if (r.status === 401 || r.status === 403) throw new Error("bad-key");
+  if (!r.ok) throw new Error("GitHub said " + r.status + " about your notes. Try again in a minute.");
+  const j = await r.json();
+  if (j.encoding !== "base64") throw new Error("Your notes file has grown too big for the page (over 1 MB).");
+  const bytes = Uint8Array.from(atob(j.content.replace(/\s/g, "")), c => c.charCodeAt(0));
+  const data = JSON.parse(new TextDecoder().decode(bytes));
+  return { notes: data.notes || [], sha: j.sha };
+}
+function toBase64(text) {
+  let s = "";
+  for (const b of new TextEncoder().encode(text)) s += String.fromCharCode(b);
+  return btoa(s);
+}
+// What notes.json holds, kept for showing right away next time.
+function keepNotes(file) {
+  myNotes = file.notes;
+  localStorage.setItem(LAST_NOTES, JSON.stringify(myNotes));
+}
+// Every change reads notes.json fresh, changes it, and sends it back with GitHub's check that it
+// was not changed in between, so nothing written elsewhere (another phone, later the Mac) is lost.
+async function changeNotes(change, message) {
+  const key = phoneKey();
+  for (let tries = 0; tries < 3; tries++) {
+    const file = await readNotes(key);
+    change(file.notes);
+    const data = { version: 1, notes: file.notes };
+    const body = { message, branch: NOTES.branch, content: toBase64(JSON.stringify(data, null, 1) + "\n") };
+    if (file.sha) body.sha = file.sha;
+    const r = await fetch(fileUrl(NOTES.file), { method: "PUT", body: JSON.stringify(body),
+      headers: { ...headers(key), "Content-Type": "application/json" } });
+    if (r.ok) { keepNotes(file); return; }
+    if (r.status === 409 || r.status === 422) continue;  // changed in between: read it again
+    if (r.status === 401) throw new Error("bad-key");
+    if (r.status === 403 || r.status === 404) throw new Error("This phone's key can read hub-data but not write to it. Tell Claude in the hub chat: it needs a new key with Contents set to Read and write.");
+    throw new Error("GitHub said " + r.status + ". Try again in a minute.");
+  }
+  throw new Error("Your notes kept changing while saving. Try again.");
+}
+
+async function refresh() {
+  const key = phoneKey();
+  if (!key) return showSetup();
+  if (loading || busy) return;
+  loading = true; render();
+  const turn = notesTurn;
+  const [s, n] = await Promise.allSettled([fetchSummary(key), readNotes(key)]);
+  if (s.status === "fulfilled") { summary = s.value; localStorage.setItem(LAST, JSON.stringify(summary)); }
+  if (n.status === "fulfilled" && turn === notesTurn) keepNotes(n.value);
+  const failed = [s, n].find(x => x.status === "rejected");
+  problem = !failed ? "" : failed.reason.message === "bad-key" ? "bad-key"
+    : failed.reason instanceof TypeError ? "No connection. Showing the last news this phone got." : failed.reason.message;
+  loading = false; render(); drawSheet();
+}
+
+// ---------- notes ----------
+const stageOf = c => STAGE[c.stage] ? c.stage : "new";
+const appTag = name => `<span class="app">${esc(name)}</span>`;
+const firstText = c => (c.thread[0] || {}).text || "";
+// Claude's options: its last message asks a question (a "?" before the list) and ENDS with a numbered (1. 2. or
+// 1) 2)) or lettered (A. B.) list of 2 to 6 options, counting up from 1 or A. An indented line continues the option
+// above it; any other line after the list means it did not end the message. Gives { lead, options } or null.
+function parseChoices(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n"), mark = /^\s*(?:(\d{1,2})|([A-Za-z]))[.)]\s+(\S.*)$/;
+  let run = null;
+  lines.forEach((ln, i) => {
+    if (!ln.trim()) return;
+    const m = mark.exec(ln), n = m && (m[1] ? +m[1] : m[2].toUpperCase().charCodeAt(0) - 64);
+    if (m && n === 1) run = { at: i, num: !!m[1], opts: [m[3].trim()] };
+    else if (m && run && run.num === !!m[1] && n === run.opts.length + 1) run.opts.push(m[3].trim());
+    else if (!m && run && /^\s/.test(ln)) run.opts[run.opts.length - 1] += " " + ln.trim();
+    else run = null;
+  });
+  if (!run || run.opts.length < 2 || run.opts.length > 6) return null;
+  const lead = lines.slice(0, run.at).join("\n").trim();
+  return lead.includes("?") ? { lead, options: run.opts } : null;
+}
+// Only the user's own hub notes in "Needs you", and only while Claude's words are the last words in the thread.
+// A plan (its numbered steps) is not a question, so it never gets buttons.
+function choicesOf(c) {
+  const last = c.thread[c.thread.length - 1];
+  return !c.lives_in && stageOf(c) === "needs" && last && last.from === "claude" ? parseChoices(last.text) : null;
+}
+// A hub note as it stands: its thread plus Claude's (summary.replies), in time order, and the stage
+// set last, by the phone or by the Mac (the same rule as helper/planner.py, merged()). From the
+// Mac's reply it also takes "size" (small or big plan) and "build" (the build's state, see below).
+function withReply(n) {
+  const r = ((summary && summary.replies) || {})[n.id];
+  if (!r) return n;
+  const when = m => String(m.when || "");
+  const thread = n.thread.concat(r.thread || []).sort((a, b) => when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0);
+  const later = String(r.moved || "") > String(n.moved || "");
+  return { ...n, thread, stage: later ? r.stage : n.stage, moved: later ? r.moved : n.moved, size: r.size, build: r.build };
+}
+
+// ---------- Build it and Publish (docs/PHASE-4-PART-2.md, "What the phone reads", "Phone to Mac") ----------
+// The phone only asks: a tap adds { what: "build" | "publish", when } to the note's "asks" in notes.json.
+// The Mac moves the stage when it starts (never the tap). Its answer is note.build = { state, handled, hint? }:
+// state is waiting | building | ready | publishing | live | needs; handled holds the time of the last
+// ask of each kind the Mac has seen; hint says why a started thing still waits.
+const lastAsk = (c, what) => (c.asks || []).reduce((m, a) => a.what === what && String(a.when || "") > m ? String(a.when) : m, "");
+// A tap the Mac has not seen yet: its time is later than the one the Mac handled last.
+const asked = (c, what) => { const t = lastAsk(c, what); return !!t && t > String(((c.build || {}).handled || {})[what] || ""); };
+const hasBuild = c => !!c.build || asked(c, "build");     // this note is, or is about to be, a build
+// Words typed after Claude's last words, before the Mac has moved the note on.
+const wordsWaiting = c => c.thread.length > 1 && c.thread[c.thread.length - 1].from === "you";
+// What shows under the note's story: the button, or one line saying where it stands (hub notes only).
+function actionBox(c) {
+  const k = stageOf(c), b = c.build, st = b && b.state, app = esc(c.app);
+  const part = (lead, text) => `<div class="box act">${lead}<div class="hint">${text}</div></div>`;
+  const status = t => `<div class="st">${t}</div>`;
+  const button = (what, label) => `<button class="btn" data-act="ask" data-k="${what}"${busy ? " disabled" : ""}>${label}</button>`;
+  const mac = what => b && b.hint ? esc(b.hint) : macAsleep()
+    ? `<b>Waits for the Mac</b> (asleep or off): ${what} once the Mac is on.` : `The Mac ${what} within a minute or two.`;
+  if (k === "live" || st === "live") return "";
+  if (asked(c, "publish")) return part(status("Publish sent"), mac("starts it"));
+  if (st === "publishing") return part(status("Publishing…"),
+    "Claude is publishing it now. The note moves to Live when the work shows up on the app's main line.");
+  if (b && wordsWaiting(c) && (k === "needs" || k === "ready"))
+    return part(status("Your words are on their way"), mac("passes them to the build chat"));
+  if (st === "ready" && k === "ready") return part(button("publish", "Publish"),
+    "Read Claude's summary above first. Publish puts it live, the app's usual way. To change something first, add words below: Claude changes the work, then it comes back here.");
+  if (asked(c, "build") || st === "waiting") return part(status("Build it sent"), mac("starts it"));
+  if (st === "building") return part(status("Being built…"),
+    `Claude builds it in its own copy of ${app}, tests it, and keeps it private until you tap Publish. It can take a few minutes. Words you add now go to the same build chat when this run ends.`);
+  if (!b && k === "plan") return part(button("build", "Build it"),
+    `Claude builds it in its own copy of ${app} and tests it. Nothing goes public until you tap Publish.` +
+    (c.size === "big" ? " This one looks big or risky, so Claude uses its strongest model: more of your Claude usage." : ""));
+  return b && b.hint ? part("", esc(b.hint)) : "";
+}
+const macAsleep = () => !summary || Date.now() - new Date(summary.made_at) > 5 * 60000;
+// Whose turn a note is, in plain words (DECISIONS.md "Notes organized by whose turn"):
+// who is "you", "claude" or "done"; short is the row's line, say the box at the top of the note.
+function turnOf(c) {
+  const k = stageOf(c), b = c.build, st = b && b.state, other = c.lives_in;
+  const you = (short, say) => ({ who: "you", short: "Your turn · " + short, say });
+  const cl = (short, say) => ({ who: "claude", short, say });
+  if (k === "live" || st === "live") return { who: "done", short: "Done" + (c.tag ? " · " + c.tag : ""),
+    say: other ? `Finished in ${other}${c.tag ? " (" + c.tag + ")" : ""}.` : c.tag === "closed by you" ? "You closed it." : "It is live." };
+  if (other) return k === "needs" ? you(`answer it in ${other}`, `Answer Claude's question in ${other}: open ${other} from your Home Screen, then Notes.`)
+    : k === "building" ? cl("Claude is building it", `${other}'s Claude is building it.`)
+    : cl("Not answered yet", `${other}'s notes helper has not answered it yet. It answers while the Mac is on.`);
+  if (asked(c, "publish") || st === "publishing") return cl("Claude is publishing it", "Claude is publishing it. Nothing to do.");
+  if (b && wordsWaiting(c) && (k === "needs" || k === "ready")) return cl("Your words are on their way", "Your words are on their way to the build chat.");
+  if (k === "ready") return you("ready to publish", "It's built and tested. Read Claude's summary, then tap Publish.");
+  if (asked(c, "build") || st === "waiting" || st === "building" || k === "building")
+    return cl("Claude is building it", "Claude is building it. Nothing goes public until you tap Publish.");
+  if (k === "needs") return you("Claude asks you", "Claude asks you something. " + (hasBuild(c) ? "Answer below: the same build chat carries on." : "Answer below."));
+  if (k === "plan") return you("read the plan", "Read Claude's plan. Then tap Build it, add words below to change it, or close the note.");
+  return macAsleep() ? cl("Waits for the Mac", "It waits for the Mac (asleep or off): Claude plans it once the Mac is on.")
+    : cl("Claude is planning it", "Claude writes a plan in a minute or two. Nothing to do.");
+}
+const stepOf = c => turnOf(c).who === "done" ? 3 : { new: 0, plan: 0, needs: hasBuild(c) ? 1 : 0, building: 1, ready: 2, live: 3 }[stageOf(c)];
+// The user's hub notes and the notes other apps keep (Lift's, from the summary), newest first.
+function allNotes() {
+  const list = myNotes.map(withReply).concat((summary && summary.notes) || []);
+  return list.sort((a, b) => new Date(b.when) - new Date(a.when));
+}
+
+// ---------- rows: one line of words, one small gray line; a tap opens the details ----------
+// "Lift: build it" under the app "Lift" reads "build it" (the app is already on the gray line).
+function shortTitle(title, app) {
+  const m = /^([A-Za-z\- ]+?):\s+(.*)$/.exec(title || ""), a = String(app || "").toLowerCase();
+  return m && (a.startsWith(m[1].toLowerCase()) || m[1].toLowerCase().startsWith(a.slice(0, 4))) ? m[2] : title;
+}
+const quiet = tag => tag ? ` <em>· ${esc(tag)}</em>` : "";
+const row = (act, id, text, sub) => `<button class="it" data-act="${act}" data-id="${esc(id)}"><span class="t">${esc(text)}</span><span class="s">${sub}</span></button>`;
+// A note: its words, then the app, whose turn it is and what happens next (amber when it is yours), and when.
+function noteRow(c) {
+  const t = turnOf(c), at = c.moved || c.when;
+  return row("open", c.id, firstText(c), `${esc(c.app)} · <span class="${t.who === "you" ? "yt" : ""}">${esc(t.short)}</span> · ` +
+    esc(t.who === "you" && waiting(at) || ago(at)));
+}
+const needItem = c => row("info", "chat:" + c.id, c.question ? "“" + c.question + "”" : "Waiting for you",
+  `${esc(c.app)} · ${esc(shortTitle(c.title, c.app))}${quiet(waiting(c.last_active))}`);
+const chatRow = c => row("info", "chat:" + c.id, shortTitle(c.title, c.app), `${esc(c.app)} · ${esc(ago(c.last_active))}`);
+const appRow = a => row("info", "app:" + a.name, a.name, a.updated ? "status saved " + esc(ago(a.updated)) : "");
+const linkRow = a => row("info", "link:" + a.name, a.name, esc(a.links.where || "") + (a.links.check ? quiet("check the address") : ""));
+const empty = text => `<div class="empty">${text}</div>`;
+// At most 3 rows at first, then "Show N more".
+function list(key, rows, limit = 3) {
+  const all = moreLists.has(key), shown = all ? rows : rows.slice(0, limit);
+  return shown.map((r, i) => i % 2 ? r.replace('class="it"', 'class="it alt"') : r).join("") + (rows.length > limit
+    ? `<button class="more" data-act="more" data-k="${key}">${all ? "Show less" : `Show ${rows.length - limit} more`}</button>` : "");
+}
+// Groups inside a heading (Notes by stage, Chats by state): closed at first, empty ones left out.
+function groups(sec, gs) {
+  return gs.filter(g => g.rows.length).map(g => {
+    const id = sec + "/" + g.k, open = openGroups.has(id);
+    return `<button class="gRow" data-act="grp" data-k="${id}"><span>${esc(g.name)}</span><span class="count${g.hot ? " hot" : ""}">${g.rows.length}</span><span class="chev${open ? " o" : ""}">›</span></button>` +
+      (open ? `<div class="gItems">${list(id, g.rows)}</div>` : "");
+  }).join("");
+}
+
+// ---------- Your week: the Sunday report (DECISIONS.md "Your week", picked look A) ----------
+// summary.weekly = { start, end, title, made_at, text }, null before the first report. The text is
+// Markdown from helper/weekly.py: "# Your week: ...", the top lines if Claude got to write them
+// ("**The week in short:**", then a numbered "**Waiting on you:**"), then one "### Project" part
+// each, made of bold-labelled bullet sections ("Live for you", "Built, not live yet", ...).
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+function parseWeek(text) {
+  const R = { title: "", short: [], waiting: [], parts: [] };
+  let mode = "top", part = null, sec = null, topSec = "", m;
+  for (const raw of text.split("\n")) {
+    const l = raw.replace(/\s+$/, ""); if (!l) continue;
+    if ((m = /^# (.*)/.exec(l))) { R.title = m[1].replace(/^Your week:\s*/, ""); continue; }
+    if ((m = /^### (.*)/.exec(l))) { part = { name: m[1], secs: [], failed: false }; R.parts.push(part); mode = "part"; sec = null; continue; }
+    if (/^_.*_$/.test(l)) continue;                                  // the "Made ..." line
+    if ((m = /^\*\*(.+?)(?::\*\*|\*\*:)\s*(.*)$/.exec(l))) {
+      if (mode === "top") { topSec = m[1]; if (m[2] && /short/i.test(m[1])) R.short.push(m[2]); continue; }
+      sec = { label: m[1], text: m[2], items: [] }; part.secs.push(sec); continue;
+    }
+    if (mode === "top") {
+      if (/short/i.test(topSec)) R.short.push(l.replace(/^[-*]\s+/, ""));
+      else if (/waiting/i.test(topSec) && (m = /^(?:\d+\.|[-*])\s+(.*)/.exec(l))) R.waiting.push(m[1]);
+      continue;
+    }
+    if (/could not be written/.test(l)) { part.failed = true; continue; }
+    if ((m = /^(\s*)(?:[-*]|\d+\.)\s+(.*)/.exec(l))) {
+      if (!sec) { sec = { label: "", text: "", items: [] }; part.secs.push(sec); }
+      sec.items.push({ sub: m[1].length > 0, text: m[2] });
+    }
+  }
+  return R;
+}
+let weekMemo = { text: null, R: null };
+function weekReport() {                      // the parsed report, or null when there is none yet
+  const w = (summary || {}).weekly;
+  if (!w || !w.text) return null;
+  if (weekMemo.text !== w.text) weekMemo = { text: w.text, R: parseWeek(w.text) };
+  return { ...weekMemo.R, title: w.title || weekMemo.R.title };
+}
+const topCount = s => s.items.filter(i => !i.sub).length;
+function weekSummaryLine(p) {                // the small gray line under a project's tile
+  if (p.failed) return `<span class="s soft">Not written this time. The Mac tries again within the hour.</span>`;
+  const c = label => { const s = p.secs.find(x => x.label === label); return s ? topCount(s) : 0; };
+  const bits = [[c("Live for you"), "live"], [c("Built, not live yet"), "not live yet"], [c("Waiting on you"), "waiting on you"]]
+    .filter(b => b[0]).map(b => b[0] + " " + b[1]);
+  return `<span class="s">${bits.join(" · ") || "Behind the scenes only"}</span>`;
+}
+function weekTiles(R) {                      // the opened heading: the top two tiles (if written), then a tile per project
+  const tiles = [];
+  if (R.short.length) tiles.push(a => `<button class="it${a}" data-act="info" data-id="week:short"><span class="t">The week in short</span><span class="s">${esc(R.title)}</span></button>`);
+  if (R.waiting.length) tiles.push(a => `<button class="it${a}" data-act="info" data-id="week:waiting"><span class="t flex">Waiting on you<span class="n">${R.waiting.length}</span></span>` +
+    `<span class="s">${esc(R.waiting[0].replace(/\*\*/g, "").slice(0, 120))}</span></button>`);
+  R.parts.forEach(p => tiles.push(a => `<button class="it${a}" data-act="info" data-id="${esc("week:p:" + p.name)}"><span class="t">${esc(p.name)}</span>${weekSummaryLine(p)}</button>`));
+  return tiles.map((t, i) => t(i % 2 ? " alt" : "")).join("");
+}
+function weekSheet(id) {                     // what a tile opens: the short version, the numbered list, or one project's part
+  const R = weekReport(); if (!R) return "";
+  const k = `<div class="k">${esc(R.title)}</div>`;
+  let h;
+  if (id === "short") h = k + `<div class="big">The week in short</div>` + R.short.map(l => `<p class="p">${md(l)}</p>`).join("");
+  else if (id === "waiting") h = k + `<div class="big">Waiting on you</div><ol class="wl">${R.waiting.map(w => `<li>${md(w)}</li>`).join("")}</ol>`;
+  else {
+    const p = R.parts.find(x => "p:" + x.name === id); if (!p) return "";
+    h = k + `<div class="big">${esc(p.name)}</div>` + (p.failed
+      ? `<p class="nowrite">This part could not be written this time. The Mac tries again within the hour, and this page updates by itself.</p>`
+      : p.secs.map(s => {
+        const n = topCount(s), warm = /waiting/i.test(s.label);
+        return (s.label ? `<div class="lab2${warm ? " warm" : ""}">${esc(s.label)}${n > 1 ? `<span class="c">${n}</span>` : ""}</div>` : "") +
+          (s.text ? `<p class="soft">${md(s.text)}</p>` : "") +
+          s.items.map(i => `<div class="bul${i.sub ? " in" : ""}">${md(i.text)}</div>`).join("");
+      }).join(""));
+  }
+  return `<div class="wk">${h}</div>`;
+}
+function weekSection() {
+  const R = weekReport();
+  return { key: "week", title: "Your week", count: R ? R.parts.length : 0,
+    body: R ? weekTiles(R) || empty("Nothing was done in Claude Code that week.")
+            : empty("No report yet. The first one comes on Sunday morning.") };
+}
+
+// ---------- the "What needs me" screen ----------
+const STATE_NAME = { needs_you: "Needs you", working: "Working", idle: "Idle" };
+function sections(s) {
+  const chats = s.chats || [], apps = s.apps || [], ideas = s.ideas || [], linked = apps.filter(a => a.links);
+  // Notes by whose turn (DECISIONS.md "Notes organized by whose turn"): a note waiting on you (a question, a plan
+  // to build, work to publish) is under "Needs you" and Notes › Your turn; there is no "Ready to publish" heading.
+  const notes = allNotes(), by = who => notes.filter(c => turnOf(c).who === who);
+  const yours = by("you"), claudes = by("claude"), done = by("done");
+  const needRows = yours.map(noteRow).concat(chats.filter(c => c.state === "needs_you").map(needItem));
+  return [
+    { key: "needs", title: "Needs you", hot: true, count: needRows.length, body: list("needs", needRows) || empty("Nothing needs you right now.") },
+    weekSection(),
+    { key: "notes", title: "Notes", count: yours.length + claudes.length, body: `<button class="newbtn" data-act="compose">+ New note</button>` +
+      groups("notes", [{ k: "you", name: "Your turn", hot: true, rows: yours.map(noteRow) },
+        { k: "claude", name: "Claude is on it", rows: claudes.map(noteRow) }, { k: "done", name: "Done", rows: done.map(noteRow) }]) },
+    { key: "chats", title: "Chats", count: chats.length,
+      body: groups("chats", Object.keys(STATE_NAME).map(k => ({ k, name: STATE_NAME[k], rows: chats.filter(c => c.state === k).map(chatRow) }))) || empty("No chats yet.") },
+    { key: "apps", title: "Apps", count: apps.length, body: list("apps", apps.map(appRow)) || empty("No apps yet.") },
+    { key: "ideas", title: "App ideas", count: ideas.length,
+      body: ideas.map((i, n) => `<div class="it${n % 2 ? " alt" : ""}"><span class="t">${esc(i.name)}</span></div>`).join("") || empty("No app ideas yet.") },
+    // every app at once (the picked mockup), not 3 then "Show more"
+    { key: "links", title: "Quick links", count: linked.length,
+      body: list("links", linked.map(linkRow), linked.length) || empty("No links yet.") }
+  ];
+}
+
+// Phase 7: one quiet line on the setup backup (DECISIONS.md "Setup backup line on the phone page").
+// A warning only if the newest run failed, or no run went fine for over a day. It judges by the time the
+// Mac last sent news (not the phone's clock), so a sleeping Mac does not raise a false alarm.
+function backupLine() {
+  const b = (summary || {}).setup_backup;
+  if (!b) return `<div class="backup">Setup backup: no news yet</div>`;
+  const since = summary.made_at && b.last_ok ? new Date(summary.made_at) - new Date(b.last_ok) : 0;
+  if (b.error) return `<div class="backup warn">Setup backup problem: ${esc(b.error)}</div>`;
+  if (!b.last_ok || since > DAY) return `<div class="backup warn">Setup backup has not run fine since ${esc(ago(b.last_ok) || "ever")}</div>`;
+  return `<div class="backup">Setup backup: ${b.last_saved ? "last saved " + esc(ago(b.last_saved)) : "working, nothing saved yet"}</div>`;
+}
+
+const theme = () => document.documentElement.dataset.theme === "light" ? "light" : "dark";
+function paintTheme() { document.querySelector('meta[name="theme-color"]').content = theme() === "light" ? "#f6f5f2" : "#16171a"; }
+function setTheme(t) { document.documentElement.dataset.theme = t; localStorage.setItem(THEME, t); paintTheme(); }
+
+function render() {
+  if (!summary) {
+    app.innerHTML = `<header><div><h1>What needs me</h1><div class="asof">${loading ? "Loading…" : ""}</div></div></header>` + problemBox();
+    return;
+  }
+  const old = macAsleep();
+  app.innerHTML = `<header><div><h1>What needs me</h1>
+      <div class="asof${old ? " stale" : ""}">as of ${esc(asOf(summary.made_at))}${old ? "<br>The Mac hasn't sent news since then (asleep or off)." : ""}</div></div>
+      <button class="refresh${loading ? " spin" : ""}" id="refresh" aria-label="Refresh">↻</button></header>` +
+    problemBox() +
+    sections(summary).map(s => `<div class="sec${openSecs.has(s.key) ? " open" : ""}" data-key="${s.key}">
+      <button class="sec-head"><span>${s.title}</span><span class="count${s.hot && s.count ? " hot" : ""}">${s.count}</span><span class="chev">›</span></button>
+      <div class="sec-body">${s.body}</div></div>`).join("") +
+    backupLine() +
+    `<footer><span>${VERSION}</span><button id="theme">${theme() === "dark" ? "Light mode" : "Dark mode"}</button>${LOCAL ? "<span>Mac test</span>" : ""}</footer>`;
+}
+function problemBox() {
+  if (problem === "bad-key") return `<div class="msg">This phone's key no longer opens hub-data (it may have been deleted on GitHub).
+    <br><button class="btn grey" id="forget">Connect a new key</button></div>`;
+  return problem ? `<div class="msg">${esc(problem)}</div>` : "";
+}
+
+// The details of a chat or an app (a tap on its row).
+function infoSheet(key) {
+  const i = key.indexOf(":"), kind = key.slice(0, i), id = key.slice(i + 1), s = summary || {};
+  let h = "";
+  if (kind === "chat") {
+    const c = (s.chats || []).find(x => x.id === id);
+    if (!c) return "";
+    h = `<div class="k">${esc(c.app)} · ${c.state === "needs_you" ? "needs you" : esc(c.state)} · ${esc(ago(c.last_active))}</div><div class="big">${esc(c.title)}</div>` +
+      (c.question ? `<div class="lab">Claude asked</div><div class="val">${esc(c.question)}</div>` : "");
+  } else if (kind === "app") {
+    const a = (s.apps || []).find(x => x.name === id);
+    if (!a) return "";
+    h = `<div class="k">${a.updated ? "status saved " + esc(ago(a.updated)) : "app"}</div><div class="big">${esc(a.name)}</div>` +
+      (a.problem ? `<div class="lab">Problem</div><div class="val">${esc(a.problem)}</div>` : "") +
+      (a.next_step ? `<div class="lab">Next step</div><div class="val">${esc(a.next_step)}</div>` : "") +
+      (a.waiting_on ? `<div class="lab">Waiting on</div><div class="val">${esc(a.waiting_on)}</div>` : "") +
+      `<a class="link" href="https://claude.ai/code" target="_blank" rel="noopener">Open in cloud chat ›</a>`;
+  } else if (kind === "week") {
+    h = weekSheet(id);
+    if (!h) return "";
+  } else if (kind === "link") {
+    const a = (s.apps || []).find(x => x.name === id), l = a && a.links;
+    if (!l) return "";
+    const part = (lab, val) => val ? `<div class="lab">${lab}</div><div class="val">${esc(val)}</div>` : "";
+    h = `<div class="k">${esc(l.where)}</div><div class="big">${esc(a.name)}</div>` +
+      (l.url ? `<a class="btn" href="${esc(l.url)}" target="_blank" rel="noopener">Open ${esc(a.name)}</a>` +
+        (l.share ? `<button class="btn grey" data-act="share" data-k="${esc(a.name)}">Send to someone</button>` : "") +
+        `<div class="addr">${esc(l.url)}</div>` : "") +
+      (l.check ? `<div class="lab">Check</div><div class="val warm">${esc(l.check)}</div>` : "") +
+      part("Good to know", l.good) + part("Someone else", l.someone) + part("Deleted it from your phone?", l.deleted) +
+      (l.url ? part("Claude updated it?", "Nothing to do: it gets the new version by itself. Still old? Close it fully and open it again." +
+        (l.version ? " " + l.version : "")) : "");
+  } else return "";
+  return `<div class="sheet" role="dialog" aria-label="Details"><div class="sh-head"><span></span><button class="r" data-act="close">Done</button></div><div class="info">${h}</div></div>`;
+}
+
+// "Send to someone": the iPhone's share menu with the app's link (or a copy, where there is none).
+async function shareLink(name) {
+  const a = ((summary || {}).apps || []).find(x => x.name === name), url = a && a.links && a.links.url;
+  if (!url) return;
+  try {
+    if (navigator.share) await navigator.share({ title: name, url });
+    else { await navigator.clipboard.writeText(url); toast("Link copied."); }
+  } catch (e) {
+    if (e.name !== "AbortError") toast("Couldn't share it. Press and hold the address under the buttons to copy it.");
+  }
+}
+
+// ---------- the sheet: one note, or a new note ----------
+function noteSheet(c) {
+  const k = stageOf(c), cur = STAGE[k].i, mine = !c.lives_in, ch = choicesOf(c), t = turnOf(c), step = stepOf(c);
+  const track = (names, now, btn) => `<div class="track">` + names.map((s, i) => btn(s, i,
+    `step${i < now ? " past" : ""}${i === now ? " cur" : ""}`)).join("") + `</div>`;
+  let h = `<div class="sheet" role="dialog" aria-label="Note"><div class="sh-head">${appTag(c.app)}<span class="sub">${esc(asOf(c.when))}</span>
+    <button class="r" data-act="close">Done</button></div>
+    <div class="box"><div class="now${t.who === "you" ? " mine" : ""}"><div class="nw">${t.who === "you" ? "Your turn"
+      : t.who === "claude" ? (mine ? "Claude's turn" : esc(c.lives_in) + "'s turn") : "Finished"}</div><div class="say">${esc(t.say)}</div></div></div>
+    <div class="box">` + track(STEPS, step, (s, i, cls) => `<div class="${cls}"><i></i>${esc(s)}</div>`) +
+    // "Wrong step? Fix it": the six stored stages, tappable, to move a note that is in the wrong place
+    (mine && sheet.fix ? `<div class="lbl" style="margin-top:16px">Tap where it should be</div>` + track(STAGES.map(s => s.name), cur, (s, i, cls) =>
+      `<button class="${cls} can" ${i !== cur && !busy ? `data-act="move" data-k="${STAGES[i].k}"` : "disabled"}><i></i>${esc(s)}</button>`)
+      + `<div class="hint">Notes move by themselves: use this only to fix a mistake.</div>` : "") + `</div>
+    <div class="box"><div class="thread">` + c.thread.map((m, i) => {
+      const you = m.from === "you";
+      return `<div class="who${you ? " you" : ""}">${you ? "You" : "Claude"}</div><div class="bub ${you ? "you" : "claude"}">${esc(ch && i === c.thread.length - 1 ? ch.lead : m.text)}</div>`;
+    }).join("") + `</div>` +
+    (ch ? `<div class="lbl" style="margin-top:14px">Tap your answer</div>` + ch.options.map((o, i) =>
+      `<button class="pick" data-act="choose" data-words="${esc(o)}"${busy ? " disabled" : ""}><span class="no">${i + 1}</span><span>${esc(o)}</span></button>`).join("") : "") +
+    ((c.choices || []).length ? `<div class="lbl" style="margin-top:12px">Claude asks you to pick:</div><div class="choices">` +
+      c.choices.map(x => `<span class="choice">${esc(x)}</span>`).join("") + `</div>` : "") + `</div>`;
+  if (!mine) return h + `<div class="box"><div class="sub">This note lives in ${esc(c.lives_in)}. The hub shows it but can't change it.
+    To ${k === "needs" ? "answer" : "add to"} it, open ${esc(c.lives_in)} from your Home Screen, then Notes.</div></div></div>`;
+  // "Close this note": only a note with no build (a build ends with Publish); it moves to Done and the planner leaves it alone.
+  const closable = t.who !== "done" && !hasBuild(c);
+  return h + actionBox(c) + `<div class="box"><div class="lbl">${ch ? "Or write your own answer" : k === "plan" && !hasBuild(c) ? "Change the plan" : "Add to this note"}</div><textarea style="min-height:70px" placeholder="Anything for Claude…"></textarea>
+    ${sheet.error ? `<div class="err">${esc(sheet.error)}</div>` : ""}
+    ${hasBuild(c) ? `<div class="hint" style="margin:0 0 10px">${k === "live" ? "It is live. Words added here are not read any more: write a new note for anything else."
+      : "Your words go to the build chat: Claude carries on with the work."}</div>` : ""}
+    <div class="rowbtns"><button class="btn" data-act="reply"${busy ? " disabled" : ""}>${busy ? "Saving…" : "Send"}</button></div>` +
+    (closable ? `<button class="quiet" data-act="shut"${busy ? " disabled" : ""}>Close this note</button><div class="hint" style="text-align:center">Nothing more to do? Closing moves it to Done.</div>` : "") +
+    `</div><button class="fixlink" data-act="fix">${sheet.fix ? "Hide the stages" : "Wrong step? Fix it"}</button></div>`;
+}
+function newSheet() {
+  const names = ((summary && summary.apps) || []).map(a => a.name);
+  return `<div class="sheet" role="dialog" aria-label="New note"><div class="sh-head"><button class="l" data-act="close">Cancel</button><b>New note</b>
+    <button class="r" data-act="send"${busy ? " disabled" : ""}>${busy ? "Saving…" : "Send"}</button></div>
+    <div class="box"><div class="lbl">For which app?</div><div class="chips">` +
+    names.map(a => `<button class="chip${sheet.app === a ? " on" : ""}" data-act="pick" data-k="${esc(a)}">${esc(a)}</button>`).join("") + `</div></div>
+    <div class="box"><textarea placeholder="What should Claude know or do?"></textarea>
+    ${sheet.error ? `<div class="err">${esc(sheet.error)}</div>` : ""}
+    <div class="hint">Saved to your private hub-data, under Notes › “Claude is on it”. The Mac has Claude write a plan for it in a minute or two (once it's on), and the note moves by itself.</div></div></div>`;
+}
+function openSheet(s) { sheet = { ...s, error: "" }; overlay.innerHTML = ""; drawSheet(); }
+function closeSheet() { if (busy) return; sheet = null; drawSheet(); }
+// Draws the sheet again, keeping what was typed and where it was scrolled.
+function drawSheet() {
+  if (!sheet) { overlay.classList.remove("show"); overlay.innerHTML = ""; document.body.style.overflow = ""; return; }
+  const was = overlay.querySelector(".sheet"), top = was ? was.scrollTop : 0, box = overlay.querySelector("textarea");
+  const typed = box ? box.value : sheet.kind === "new" ? localStorage.getItem(DRAFT) || "" : "";
+  if (sheet.kind === "note") {
+    const c = allNotes().find(x => x.id === sheet.id);
+    if (!c) { sheet = null; return drawSheet(); }
+    overlay.innerHTML = noteSheet(c);
+  } else if (sheet.kind === "info") {
+    const h = infoSheet(sheet.key);
+    if (!h) { sheet = null; return drawSheet(); }
+    overlay.innerHTML = h;
+  } else overlay.innerHTML = newSheet();
+  const area = overlay.querySelector("textarea");
+  if (area) area.value = typed;
+  overlay.querySelector(".sheet").scrollTop = top;
+  overlay.classList.add("show"); document.body.style.overflow = "hidden";
+}
+function toast(text) {
+  toastBox.textContent = text; toastBox.classList.add("show");
+  clearTimeout(toastBox.hideAt); toastBox.hideAt = setTimeout(() => toastBox.classList.remove("show"), 3200);
+}
+async function save(change, message, done) {
+  if (busy) return;
+  busy = true; notesTurn++; sheet.error = ""; drawSheet();
+  try {
+    await changeNotes(change, message);
+    busy = false; done();
+  } catch (e) {
+    busy = false;
+    if (sheet) sheet.error = e instanceof TypeError ? "No connection. Your words are still here: send again when you're online."
+      : e.message === "bad-key" ? "This phone's key no longer opens hub-data. Close this, then tap the refresh arrow at the top: it offers a new key." : e.message;
+  }
+  render(); drawSheet();
+}
+const typedText = () => (overlay.querySelector("textarea") || {}).value?.trim() || "";
+function act(el) {
+  const a = el.dataset.act, k = el.dataset.k, now = new Date().toISOString();
+  if (a === "grp") { openGroups.has(k) ? openGroups.delete(k) : openGroups.add(k); return render(); }
+  if (a === "more") { moreLists.has(k) ? moreLists.delete(k) : moreLists.add(k); return render(); }
+  if (a === "compose") return openSheet({ kind: "new", app: null });
+  if (a === "open") return openSheet({ kind: "note", id: el.dataset.id });
+  if (a === "info") return openSheet({ kind: "info", key: el.dataset.id });
+  if (a === "close") return closeSheet();
+  if (a === "share") return shareLink(k);
+  if (a === "pick") { sheet.app = k; sheet.error = ""; return drawSheet(); }
+  if (a === "send") {
+    const words = typedText();
+    sheet.error = !sheet.app ? "Pick which app it's for." : !words ? "Write something first." : "";
+    if (sheet.error) return drawSheet();
+    const note = { id: "hub-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), app: sheet.app,
+                   when: now, stage: "new", moved: now, thread: [{ from: "you", text: words, when: now }] };
+    return save(notes => notes.push(note), `New note for ${note.app}`, () => {
+      localStorage.removeItem(DRAFT); sheet = null;
+      openSecs.add("notes"); openGroups.add("notes/claude");
+      toast("Sent. It's under Notes › “Claude is on it”.");
+    });
+  }
+  const id = sheet && sheet.id, find = notes => {
+    const n = notes.find(x => x.id === id);
+    if (!n) throw new Error("This note is no longer in hub-data.");
+    return n;
+  };
+  if (a === "reply" || a === "choose") {   // "choose": a tap on one of Claude's options sends its words, the same as typing them
+    const words = a === "choose" ? el.dataset.words : typedText();
+    if (!words) { sheet.error = "Write something first."; return drawSheet(); }
+    // On Claude's plan or question, new words send the note back to New, for a new plan. A note with a
+    // build keeps its stage: its words go to the build chat and the Mac moves the note on itself.
+    const c = allNotes().find(x => x.id === id), build = c && hasBuild(c), sent = a === "choose" ? "Sent" : "Added";
+    const again = c && !build && (stageOf(c) === "plan" || stageOf(c) === "needs");
+    return save(notes => {
+      const n = find(notes);
+      n.thread.push({ from: "you", text: words, when: now });
+      if (again) Object.assign(n, { stage: "new", moved: now });
+    }, "Added to a note", () => {
+      if (a === "reply") overlay.querySelector("textarea").value = "";   // a tap keeps whatever is typed in the box
+      toast(again ? `${sent}. Claude will plan it again.` : build ? `${sent}. The Mac passes it to the build chat within a minute or two.` : "Added to your note.");
+    });
+  }
+  if (a === "ask") {                 // Build it / Publish: only an ask; the Mac moves the stage when it starts
+    const c = allNotes().find(x => x.id === id), label = k === "publish" ? "Publish" : "Build it";
+    if (!c || asked(c, k)) return;
+    return save(notes => { const n = find(notes); (n.asks = n.asks || []).push({ what: k, when: now }); },
+      `${label} tapped on a note`, () => toast(`${label} sent. The Mac picks it up within a minute or two (once it's on).`));
+  }
+  if (a === "fix") { sheet.fix = !sheet.fix; return drawSheet(); }
+  if (a === "move") return save(notes => { const n = find(notes); Object.assign(n, { stage: k, moved: now }); delete n.tag; },
+    `Moved a note to ${STAGE[k].name}`, () => toast(`Moved to “${STAGE[k].name}”.`));
+  if (a === "shut") return save(notes => Object.assign(find(notes), { stage: "live", tag: "closed by you", moved: now }),
+    "Closed a note", () => { sheet = null; openGroups.add("notes/done"); toast("Closed. It's under Notes › Done."); });
+}
+
+// ---------- the one-time setup screen ----------
+function showSetup(error) {
+  app.innerHTML = `<header><div><h1>Connect the hub</h1><div class="asof">One time on this phone</div></div></header>
+  <div class="card">The hub reads your private <b>hub-data</b> folder on GitHub, and saves your notes there. It needs a key
+    that opens hub-data and nothing else.
+    <ol>
+      <li><a class="btn" href="${KEY_URL}" target="_blank" rel="noopener">Make my key</a><br>GitHub opens with the name filled in. Sign in if it asks.</li>
+      <li>Under <b>Repository access</b>, pick <b>Only select repositories</b>, then pick <b>hub-data</b>.</li>
+      <li>Scroll down, tap <b>Generate token</b>, then <b>Copy</b>.</li>
+      <li>Come back here, paste it below and tap <b>Connect</b>.</li>
+    </ol></div>
+  <div class="card"><label for="key">Your key</label>
+    <input type="password" id="key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">
+    <button class="btn" id="connect" style="width:100%">Connect</button>
+    ${error ? `<div class="err">${esc(error)}</div>` : ""}</div>`;
+}
+async function connect() {
+  const key = document.getElementById("key").value.trim();
+  if (!key) return showSetup("Paste the key first.");
+  document.getElementById("connect").textContent = "Checking…";
+  try {
+    summary = await fetchSummary(key);
+  } catch (e) {
+    return showSetup(e.message === "bad-key" ? "GitHub didn't accept that key. Copy it again and paste the whole thing." : e.message);
+  }
+  localStorage.setItem(KEY, key);
+  localStorage.setItem(LAST, JSON.stringify(summary));
+  problem = ""; render(); refresh();
+}
+
+// ---------- a newer page ----------
+// The phone keeps an old copy of this page for up to 10 minutes. So the page asks the web for the
+// newest copy itself (skipping the phone's saved one); when its version differs, it reloads once.
+async function checkForNewPage() {
+  if (LOCAL) return;
+  try {
+    const r = await fetch(location.pathname, { cache: "reload" });
+    const m = /const VERSION = "([^"]+)"/.exec(await r.text());
+    if (m && m[1] !== VERSION && sessionStorage.getItem("hub.reloaded") !== m[1]) {
+      sessionStorage.setItem("hub.reloaded", m[1]);
+      location.reload();
+    }
+  } catch (e) { /* no connection: keep this copy */ }
+}
+
+// ---------- taps ----------
+document.addEventListener("click", e => {
+  const t = e.target;
+  if (t === overlay) return closeSheet();
+  const el = t.closest("[data-act]");
+  if (el) return el.disabled ? undefined : act(el);
+  const head = t.closest(".sec-head");
+  if (head) {
+    const sec = head.parentElement, key = sec.dataset.key;
+    openSecs.has(key) ? openSecs.delete(key) : openSecs.add(key);
+    return sec.classList.toggle("open");
+  }
+  if (t.closest("#refresh")) { checkForNewPage(); return refresh(); }
+  if (t.closest("#connect")) return connect();
+  if (t.closest("#forget")) { localStorage.removeItem(KEY); problem = ""; return showSetup(); }
+  if (t.closest("#theme")) { setTheme(theme() === "dark" ? "light" : "dark"); return render(); }
+});
+document.addEventListener("input", e => {
+  if (sheet && sheet.kind === "new" && e.target.tagName === "TEXTAREA") localStorage.setItem(DRAFT, e.target.value);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.id === "key") connect();
+  if (e.key === "Escape" && sheet) closeSheet();
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForNewPage(); if (!document.hidden && summary) refresh(); });
+setInterval(() => { if (!document.hidden && summary && !loading) refresh(); }, 60000);
+
+// Start: show the last news this phone got right away, then fetch fresh news.
+paintTheme();
+checkForNewPage();
+try { summary = JSON.parse(localStorage.getItem(LAST) || "null"); } catch (e) { summary = null; }
+try { myNotes = JSON.parse(localStorage.getItem(LAST_NOTES) || "[]"); } catch (e) { myNotes = []; }
+if (!phoneKey()) showSetup(); else { render(); refresh(); }
+</script>
+</body>
+</html>
